@@ -15,7 +15,6 @@
 
   let following = null;
   let mine = null;
-  let onOtherDevice = false;
   let target = null;
   let frames = 0;
   let muted = false;
@@ -56,16 +55,11 @@
       description: "Try a full channel again when someone leaves it",
       default: true,
     },
-    whenIdle: {
-      type: "select",
-      title: "When you're not in voice",
-      description: "What to do when they join or switch channels",
-      options: [
-        { value: "notify", label: "Show a notification" },
-        { value: "join", label: "Join automatically" },
-        { value: "nothing", label: "Do nothing" },
-      ],
-      default: "notify",
+    notifyIdle: {
+      type: "switch",
+      title: "Notify when you're not in voice",
+      description: "Show a notification that opens their channel",
+      default: true,
     },
     otherServers: {
       type: "switch",
@@ -88,7 +82,7 @@
     if (user === following) {
       failed = {};
       clearNotice();
-      if (call && !mine && settings.whenIdle === "notify") showNotice(call);
+      if (call && !mine) showNotice(call);
       else if (call) schedule();
       else if (settings.followLeave && canAutoJoin() && before.channel === mine.channel) leave();
     } else if (before && settings.waitForSlot && before.channel === calls.get(following)?.channel) {
@@ -113,11 +107,9 @@
   function ownState(session, call) {
     if (!sessions.has(me()) && mine && call?.channel === mine.channel) sessions.set(me(), session);
     if (sessions.get(me()) !== session) {
-      onOtherDevice = !!call;
       if (call) mine = null;
       return;
     }
-    onOtherDevice = false;
     const before = mine;
     mine = call;
     if (!before || !call || before.channel === call.channel || target) return;
@@ -130,10 +122,7 @@
   async function schedule() {
     const id = ++lastJoinId;
     await phoenix.sleep(750);
-    if (id !== lastJoinId || !following || settings.onlyManual) return;
-    if (mine) return join(false);
-    const call = calls.get(following);
-    if (settings.whenIdle === "join" && !onOtherDevice && call?.guild) openChannel(call);
+    if (id === lastJoinId && canAutoJoin()) join(false);
   }
 
   function openChannel(call) {
@@ -146,10 +135,10 @@
   }
 
   function showNotice(call) {
-    if (settings.onlyManual || !call.guild) return;
+    if (!settings.notifyIdle || settings.onlyManual || !call.guild) return;
     closeNotice = phoenix.ui.notify({
       title: `${nameOf(following)} is in a voice channel`,
-      body: "Open it to join them",
+      body: "Open the channel to join them",
       durationMs: 15000,
       onPress: () => openChannel(call),
     });
